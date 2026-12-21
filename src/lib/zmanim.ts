@@ -77,13 +77,13 @@ export const DEFAULT_BLOCKS: PrayerBlockConfig[] = [
   },
 ];
 
-function computeMgaPlag(zmanim: Zmanim): Date {
+function computeOffsetPlag(zmanim: Zmanim, marginMinutes: number): Date {
   const sunrise = zmanim.sunrise();
   const sunset = zmanim.sunset();
-  const alot72 = new Date(sunrise.getTime() - 72 * 60_000);
-  const tzeit72 = new Date(sunset.getTime() + 72 * 60_000);
-  const shaahZmanitMs = (tzeit72.getTime() - alot72.getTime()) / 12;
-  return new Date(alot72.getTime() + 10.75 * shaahZmanitMs);
+  const start = new Date(sunrise.getTime() - marginMinutes * 60_000);
+  const end = new Date(sunset.getTime() + marginMinutes * 60_000);
+  const shaahZmanitMs = (end.getTime() - start.getTime()) / 12;
+  return new Date(start.getTime() + 10.75 * shaahZmanitMs);
 }
 
 export function getZmanTime(
@@ -110,10 +110,10 @@ export function getZmanTime(
         : zmanim.minchaKetana();
     case "plagHaMincha":
       if (minhag === "baal_hatanya") {
-        return zmanim.plagHaminchaBaalHatanya();
+        return computeOffsetPlag(zmanim, 4);
       }
       if (minhag === "mga") {
-        return computeMgaPlag(zmanim);
+        return computeOffsetPlag(zmanim, 72);
       }
       return zmanim.plagHaMincha();
     case "sunset":
@@ -121,9 +121,7 @@ export function getZmanTime(
     case "tzeit":
       return zmanim.tzeit(8.5);
     case "tzeit72":
-      return zmanim.tzeit(8.5)
-        ? new Date(zmanim.sunset().getTime() + 72 * 60_000)
-        : zmanim.sunset();
+      return new Date(zmanim.sunset().getTime() + 72 * 60_000);
   }
 }
 
