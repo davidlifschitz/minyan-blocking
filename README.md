@@ -1,13 +1,15 @@
-# Minyan Blocking
+# Zman Block
 
-Auto-adjusting calendar blocker for davening. Generates a dynamic `.ics` subscription feed compatible with **Google Calendar**, **Apple Calendar (iCal)**, and **Outlook**, automatically adjusting for timezone, seasonal zmanim, minhag, and optional local shul RSS feeds.
+**Zman Block keeps your davening times free on your work calendar automatically.**
+
+Connect Google, Outlook, or Apple Calendar, pick your location or shul, and set a simple rule for each tefillah, like *"Mincha 15 minutes before shekia, for 20 minutes."* Zman Block updates your calendar every day as sunset changes, so you're always marked busy at the right time.
 
 ## Features
 
-- **Dynamic `.ics` feed (`/api/calendar.ics`)**: Marks events as `TRANSP:OPAQUE` and `X-MICROSOFT-CDO-BUSYSTATUS:BUSY`.
-- **Zmanim & Minhag support**: Powered by `@hebcal/core` with GRA, Magen Avraham (72 min), and Baal HaTanya calculations.
-- **Custom offsets & durations**: Block exact zmanim or offset by minutes (e.g., 15 minutes before Shkiah).
-- **Local Shul RSS integration**: Optionally merge a shul's RSS feed into your calendar subscription.
+- **One-Click Calendar Connect**: Direct subscribe links for Google Calendar, Outlook (Office 365 / Work & Outlook.com Personal), Apple Calendar (`webcal://`), plus a copyable raw `.ics` URL.
+- **Per-Tefillah Rule Editor**: Configure Shacharis, Mincha, Maariv, or custom tefillos anchored to any zman (Alos, Netz, Chatzos, Plag, Shekia, Tzeis, etc.) or a fixed clock time, with before/after offsets, duration, weekday selection, and plain-English rule summaries.
+- **Rolling Daily `.ics` Feeds (`/api/calendar.ics`)**: Computed on every request for a rolling window (`today - 7` to `today + 60` days) with `REFRESH-INTERVAL;VALUE=DURATION:PT6H`, `X-PUBLISHED-TTL:PT6H`, `TRANSP:OPAQUE`, `X-MICROSOFT-CDO-BUSYSTATUS:BUSY`, stable UIDs, and automatic Shabbos/Yom Tov skipping for weekday-only rules via `@hebcal/core`.
+- **Shul Mode (`/shul`, `/s/[c]`, `/api/shul.ics?c=...`)**: Gabbaim publish minyan times once into a stateless, base64url-encoded shareable link—zero database or environment variables required. Members can subscribe directly or merge a shul into their personal feed.
 
 ## Deploy to Vercel
 

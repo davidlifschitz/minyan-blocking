@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Minyan Blocking — Auto-Adjusting Davening Calendar Blocker",
+  title: "Zman Block — Automatic Davening Calendar Blocker",
   description:
-    "Block off your Google, Apple, or Outlook calendar for davening with automatic zmanim, timezone, minhag, and shul RSS support.",
+    "Zman Block keeps your davening times free on your work calendar automatically. Connect Google, Outlook, or Apple Calendar and stay marked busy as sunset changes.",
 };
 
 export default function RootLayout({
