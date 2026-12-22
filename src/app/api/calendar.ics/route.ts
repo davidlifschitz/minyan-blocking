@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { decodeShulConfig } from "@/lib/encoding";
+import { buildIcsCalendar } from "@/lib/ics";
+import { fetchShulRssEvents } from "@/lib/rss";
 import {
   DEFAULT_BLOCKS,
   generateZmanimEvents,
   Minhag,
   PrayerBlockConfig,
 } from "@/lib/zmanim";
-import { fetchShulRssEvents } from "@/lib/rss";
-import { buildIcsCalendar } from "@/lib/ics";
 
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
@@ -16,8 +17,9 @@ export async function GET(req: NextRequest) {
   const tz = sp.get("tz") || "America/New_York";
   const city = sp.get("city") || "New York, NY";
   const minhag = (sp.get("minhag") as Minhag) || "gra";
-  const days = Math.min(Math.max(Number(sp.get("days") ?? 90), 7), 180);
+  const days = Math.min(Math.max(Number(sp.get("days") ?? 60), 7), 180);
   const rssUrl = sp.get("rss") || "";
+  const shulCode = sp.get("shul") || sp.get("c") || "";
 
   let blocks: PrayerBlockConfig[] = DEFAULT_BLOCKS;
   const blocksParam = sp.get("blocks");
@@ -39,21 +41,43 @@ export async function GET(req: NextRequest) {
     city,
     minhag,
     blocks,
+    pastDays: 7,
     days,
+    uidPrefix: "zb",
   });
 
+  const shulConfig = shulCode ? decodeShulConfig(shulCode) : null;
+  const shulEvents = shulConfig
+    ? generateZmanimEvents({
+        lat: shulConfig.lat,
+        lng: shulConfig.lng,
+        tz: shulConfig.tz,
+        city: shulConfig.name,
+        minhag: shulConfig.minhag,
+        blocks: shulConfig.blocks,
+        pastDays: 7,
+        days,
+        uidPrefix: "shul",
+      })
+    : [];
+
   const rssEvents = rssUrl ? await fetchShulRssEvents(rssUrl) : [];
+
+  const calName = shulConfig
+    ? `Zman Block (${city} + ${shulConfig.name})`
+    : `Zman Block (${city})`;
+
   const ics = buildIcsCalendar({
-    calName: `Davening Blocks (${city})`,
+    calName,
     tz,
-    events: [...zmanimEvents, ...rssEvents],
+    events: [...zmanimEvents, ...shulEvents, ...rssEvents],
   });
 
   return new NextResponse(ics, {
     status: 200,
     headers: {
       "Content-Type": "text/calendar; charset=utf-8",
-      "Content-Disposition": 'inline; filename="minyan-blocking.ics"',
+      "Content-Disposition": 'inline; filename="zman-block.ics"',
       "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",
     },
   });

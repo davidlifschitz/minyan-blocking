@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { decodeShulConfig } from "@/lib/encoding";
 import {
   DEFAULT_BLOCKS,
   generateZmanimEvents,
@@ -17,19 +18,41 @@ export async function POST(req: NextRequest) {
     const blocks: PrayerBlockConfig[] = Array.isArray(body.blocks)
       ? body.blocks
       : DEFAULT_BLOCKS;
+    const shulCode = typeof body.shul === "string" ? body.shul : "";
 
-    const events = generateZmanimEvents({
+    const personalEvents = generateZmanimEvents({
       lat,
       lng,
       tz,
       city,
       minhag,
       blocks,
+      pastDays: 0,
       days: 7,
+      uidPrefix: "zb",
     });
 
+    const shulConfig = shulCode ? decodeShulConfig(shulCode) : null;
+    const shulEvents = shulConfig
+      ? generateZmanimEvents({
+          lat: shulConfig.lat,
+          lng: shulConfig.lng,
+          tz: shulConfig.tz,
+          city: shulConfig.name,
+          minhag: shulConfig.minhag,
+          blocks: shulConfig.blocks,
+          pastDays: 0,
+          days: 7,
+          uidPrefix: "shul",
+        })
+      : [];
+
+    const combined = [...personalEvents, ...shulEvents].sort(
+      (a, b) => a.start.getTime() - b.start.getTime()
+    );
+
     return NextResponse.json({
-      events: events.map((e) => ({
+      events: combined.map((e) => ({
         uid: e.uid,
         title: e.title,
         start: e.start.toISOString(),

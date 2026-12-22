@@ -1,17 +1,20 @@
-import { GeoLocation, Zmanim } from "@hebcal/core";
+import { flags, GeoLocation, HebrewCalendar, Zmanim } from "@hebcal/core";
 
 export type Minhag = "gra" | "mga" | "baal_hatanya";
 
 export type ZmanAnchor =
+  | "alotHaShachar"
   | "sunrise"
   | "sofZmanShma"
   | "sofZmanTfilla"
+  | "chatzot"
   | "minchaGedola"
   | "minchaKetana"
   | "plagHaMincha"
   | "sunset"
   | "tzeit"
-  | "tzeit72";
+  | "tzeit72"
+  | "fixed";
 
 export interface PrayerBlockConfig {
   id: string;
@@ -21,6 +24,8 @@ export interface PrayerBlockConfig {
   durationMinutes: number;
   daysOfWeek: number[]; // 0 = Sun ... 6 = Sat
   enabled: boolean;
+  fixedTime?: string; // "HH:MM" (24h local time) when anchor === "fixed"
+  skipYomTov?: boolean; // defaults to true for weekday-only rules
 }
 
 export interface CalendarEventItem {
@@ -39,43 +44,136 @@ export const CITY_PRESETS = [
   { name: "Monsey, NY", lat: 41.1112, lng: -74.0685, tz: "America/New_York" },
   { name: "Miami, FL", lat: 25.7617, lng: -80.1918, tz: "America/New_York" },
   { name: "Chicago, IL", lat: 41.8781, lng: -87.6298, tz: "America/Chicago" },
-  { name: "Los Angeles, CA", lat: 34.0522, lng: -118.2437, tz: "America/Los_Angeles" },
+  {
+    name: "Los Angeles, CA",
+    lat: 34.0522,
+    lng: -118.2437,
+    tz: "America/Los_Angeles",
+  },
   { name: "Jerusalem, IL", lat: 31.7683, lng: 35.2137, tz: "Asia/Jerusalem" },
   { name: "London, UK", lat: 51.5074, lng: -0.1278, tz: "Europe/London" },
 ] as const;
 
 export const ZMAN_LABELS: Record<ZmanAnchor, string> = {
+  alotHaShachar: "Alos HaShachar (Dawn)",
   sunrise: "Netz HaChamah (Sunrise)",
   sofZmanShma: "Sof Zman Krias Shema",
   sofZmanTfilla: "Sof Zman Tefillah",
+  chatzot: "Chatzos (Midday)",
   minchaGedola: "Mincha Gedolah",
   minchaKetana: "Mincha Ketanah",
   plagHaMincha: "Plag HaMincha",
-  sunset: "Shkiah (Sunset)",
+  sunset: "Shekia (Sunset)",
   tzeit: "Tzeis HaKochavim (8.5°)",
   tzeit72: "Tzeis (72 min)",
+  fixed: "Fixed clock time",
+};
+
+export const ZMAN_SHORT_LABELS: Record<ZmanAnchor, string> = {
+  alotHaShachar: "alos",
+  sunrise: "netz",
+  sofZmanShma: "sof zman shema",
+  sofZmanTfilla: "sof zman tefillah",
+  chatzot: "chatzos",
+  minchaGedola: "mincha gedolah",
+  minchaKetana: "mincha ketanah",
+  plagHaMincha: "plag",
+  sunset: "shekia",
+  tzeit: "tzeis",
+  tzeit72: "tzeis (72 min)",
+  fixed: "fixed time",
 };
 
 export const DEFAULT_BLOCKS: PrayerBlockConfig[] = [
   {
-    id: "mincha",
-    title: "Mincha (Busy)",
-    anchor: "plagHaMincha",
+    id: "shacharis",
+    title: "Shacharis",
+    anchor: "fixed",
+    fixedTime: "07:30",
     offsetMinutes: 0,
+    durationMinutes: 45,
+    daysOfWeek: [1, 2, 3, 4, 5],
+    enabled: false,
+  },
+  {
+    id: "mincha",
+    title: "Mincha",
+    anchor: "sunset",
+    offsetMinutes: -15,
     durationMinutes: 20,
     daysOfWeek: [1, 2, 3, 4, 5],
     enabled: true,
   },
   {
     id: "maariv",
-    title: "Maariv (Busy)",
+    title: "Maariv",
     anchor: "tzeit",
     offsetMinutes: 5,
-    durationMinutes: 20,
+    durationMinutes: 15,
     daysOfWeek: [0, 1, 2, 3, 4],
     enabled: false,
   },
 ];
+
+export const DEFAULT_SHUL_BLOCKS: PrayerBlockConfig[] = [
+  {
+    id: "shacharis-1",
+    title: "Shacharis",
+    anchor: "fixed",
+    fixedTime: "07:00",
+    offsetMinutes: 0,
+    durationMinutes: 45,
+    daysOfWeek: [1, 2, 3, 4, 5],
+    enabled: true,
+  },
+  {
+    id: "mincha-bizman",
+    title: "Mincha",
+    anchor: "sunset",
+    offsetMinutes: -15,
+    durationMinutes: 20,
+    daysOfWeek: [0, 1, 2, 3, 4],
+    enabled: true,
+  },
+  {
+    id: "maariv-bizman",
+    title: "Maariv",
+    anchor: "tzeit",
+    offsetMinutes: 0,
+    durationMinutes: 15,
+    daysOfWeek: [0, 1, 2, 3, 4],
+    enabled: true,
+  },
+];
+
+function formatClockTime(hhmm: string): string {
+  const [hStr, mStr] = hhmm.split(":");
+  const h = Number(hStr);
+  const m = Number(mStr);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return hhmm;
+  const period = h >= 12 ? "PM" : "AM";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${String(m).padStart(2, "0")} ${period}`;
+}
+
+export function formatRuleSentence(block: PrayerBlockConfig): string {
+  const name = block.title.trim() || "Tefillah";
+  const dur = `${block.durationMinutes} minute${block.durationMinutes === 1 ? "" : "s"}`;
+
+  if (block.anchor === "fixed") {
+    const t = formatClockTime(block.fixedTime || "07:30");
+    return `${name} at ${t}, for ${dur}`;
+  }
+
+  const zmanName = ZMAN_SHORT_LABELS[block.anchor] || block.anchor;
+  if (block.offsetMinutes === 0) {
+    return `${name} at ${zmanName}, for ${dur}`;
+  }
+
+  const abs = Math.abs(block.offsetMinutes);
+  const dir = block.offsetMinutes < 0 ? "before" : "after";
+  return `${name} ${abs} minute${abs === 1 ? "" : "s"} ${dir} ${zmanName}, for ${dur}`;
+}
 
 function computeOffsetPlag(zmanim: Zmanim, marginMinutes: number): Date {
   const sunrise = zmanim.sunrise();
@@ -86,12 +184,60 @@ function computeOffsetPlag(zmanim: Zmanim, marginMinutes: number): Date {
   return new Date(start.getTime() + 10.75 * shaahZmanitMs);
 }
 
+function resolveFixedLocalTime(
+  year: number,
+  month: number,
+  day: number,
+  hhmm: string,
+  tz: string
+): Date | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
+  if (!match) return null;
+  const targetH = Number(match[1]);
+  const targetM = Number(match[2]);
+  if (targetH < 0 || targetH > 23 || targetM < 0 || targetM > 59) return null;
+
+  const targetUtcAsLocal = Date.UTC(year, month - 1, day, targetH, targetM, 0);
+  let guess = targetUtcAsLocal;
+
+  const fmt = new Intl.DateTimeFormat("en-US", {
+    timeZone: tz,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+
+  for (let i = 0; i < 2; i++) {
+    const parts = fmt.formatToParts(new Date(guess));
+    const get = (type: string) =>
+      Number(parts.find((p) => p.type === type)?.value ?? 0);
+    const seenAsUtc = Date.UTC(
+      get("year"),
+      get("month") - 1,
+      get("day"),
+      get("hour") === 24 ? 0 : get("hour"),
+      get("minute"),
+      0
+    );
+    const diff = targetUtcAsLocal - seenAsUtc;
+    if (diff === 0) break;
+    guess += diff;
+  }
+
+  return new Date(guess);
+}
+
 export function getZmanTime(
   zmanim: Zmanim,
-  anchor: ZmanAnchor,
+  anchor: Exclude<ZmanAnchor, "fixed">,
   minhag: Minhag
 ): Date {
   switch (anchor) {
+    case "alotHaShachar":
+      return zmanim.alotHaShachar();
     case "sunrise":
       return zmanim.sunrise();
     case "sofZmanShma":
@@ -100,6 +246,8 @@ export function getZmanTime(
       return minhag === "mga"
         ? zmanim.sofZmanTfillaMGA()
         : zmanim.sofZmanTfilla();
+    case "chatzot":
+      return zmanim.chatzot();
     case "minchaGedola":
       return minhag === "mga"
         ? zmanim.minchaGedolaMGA()
@@ -125,6 +273,32 @@ export function getZmanTime(
   }
 }
 
+function getYomTovDateKeys(start: Date, end: Date, tz: string): Set<string> {
+  const il = tz === "Asia/Jerusalem";
+  const calEvents = HebrewCalendar.calendar({
+    start,
+    end,
+    il,
+    noModern: true,
+    noMinorFast: true,
+    noSpecialShabbat: true,
+    noRoshChodesh: true,
+  });
+
+  const keys = new Set<string>();
+  for (const ev of calEvents) {
+    if ((ev.getFlags() & flags.CHAG) !== 0) {
+      const g = ev.getDate().greg();
+      const key = `${g.getFullYear()}-${String(g.getMonth() + 1).padStart(
+        2,
+        "0"
+      )}-${String(g.getDate()).padStart(2, "0")}`;
+      keys.add(key);
+    }
+  }
+  return keys;
+}
+
 export function generateZmanimEvents(params: {
   lat: number;
   lng: number;
@@ -132,9 +306,22 @@ export function generateZmanimEvents(params: {
   city: string;
   minhag: Minhag;
   blocks: PrayerBlockConfig[];
-  days: number;
+  days?: number;
+  pastDays?: number;
+  uidPrefix?: string;
 }): CalendarEventItem[] {
-  const { lat, lng, tz, city, minhag, blocks, days } = params;
+  const {
+    lat,
+    lng,
+    tz,
+    city,
+    minhag,
+    blocks,
+    days = 60,
+    pastDays = 7,
+    uidPrefix = "zb",
+  } = params;
+
   const gloc = new GeoLocation(city || "Custom", lat, lng, 0, tz);
   const events: CalendarEventItem[] = [];
 
@@ -143,34 +330,54 @@ export function generateZmanimEvents(params: {
     Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
   );
 
+  const startDate = new Date(baseDate.getTime() - pastDays * 86_400_000);
+  const endDate = new Date(baseDate.getTime() + days * 86_400_000);
+  const yomTovKeys = getYomTovDateKeys(startDate, endDate, tz);
+
   const activeBlocks = blocks.filter((b) => b.enabled);
 
-  for (let i = 0; i < days; i++) {
+  for (let i = -pastDays; i < days; i++) {
     const dayDate = new Date(baseDate.getTime() + i * 86_400_000);
     const dayOfWeek = dayDate.getUTCDay();
-    const zmanim = new Zmanim(gloc, dayDate, false);
     const dateKey = dayDate.toISOString().slice(0, 10);
+    const zmanim = new Zmanim(gloc, dayDate, false);
+    const isYomTov = yomTovKeys.has(dateKey);
 
     for (const block of activeBlocks) {
       if (!block.daysOfWeek.includes(dayOfWeek)) continue;
 
-      const anchorTime = getZmanTime(zmanim, block.anchor, minhag);
-      if (!anchorTime || Number.isNaN(anchorTime.getTime())) continue;
+      const isWeekdayOnly = !block.daysOfWeek.includes(6);
+      const shouldSkipYomTov =
+        block.skipYomTov !== undefined ? block.skipYomTov : isWeekdayOnly;
+      if (shouldSkipYomTov && isYomTov) continue;
 
-      const start = new Date(
-        anchorTime.getTime() + block.offsetMinutes * 60_000
-      );
+      let start: Date | null = null;
+      if (block.anchor === "fixed") {
+        start = resolveFixedLocalTime(
+          dayDate.getUTCFullYear(),
+          dayDate.getUTCMonth() + 1,
+          dayDate.getUTCDate(),
+          block.fixedTime || "07:30",
+          tz
+        );
+      } else {
+        const anchorTime = getZmanTime(zmanim, block.anchor, minhag);
+        if (anchorTime && !Number.isNaN(anchorTime.getTime())) {
+          start = new Date(
+            anchorTime.getTime() + block.offsetMinutes * 60_000
+          );
+        }
+      }
+
+      if (!start || Number.isNaN(start.getTime())) continue;
+
       const end = new Date(start.getTime() + block.durationMinutes * 60_000);
-
-      const offsetText =
-        block.offsetMinutes === 0
-          ? "exact"
-          : `${block.offsetMinutes > 0 ? "+" : ""}${block.offsetMinutes} min`;
+      const sentence = formatRuleSentence(block);
 
       events.push({
-        uid: `${dateKey}-${block.id}-${minhag}@minyan-blocking`,
+        uid: `${dateKey}-${uidPrefix}-${block.id}@zmanblock`,
         title: block.title,
-        description: `Auto-blocked via Minyan Blocking.\\nAnchor: ${ZMAN_LABELS[block.anchor]} (${minhag.toUpperCase()}, ${offsetText})\\nLocation: ${city}`,
+        description: `Zman Block: ${sentence}\nLocation: ${city}\nMinhag: ${minhag.toUpperCase()}`,
         start,
         end,
         location: city,

@@ -26,13 +26,13 @@ export function buildIcsCalendar(params: {
   const lines: string[] = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//Minyan Blocking//Zmanim Calendar Blocker//EN",
+    "PRODID:-//Zman Block//Dynamic Davening Calendar//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     `X-WR-CALNAME:${escapeIcsText(calName)}`,
     `X-WR-TIMEZONE:${tz}`,
-    "REFRESH-INTERVAL;VALUE=DURATION:PT12H",
-    "X-PUBLISHED-TTL:PT12H",
+    "REFRESH-INTERVAL;VALUE=DURATION:PT6H",
+    "X-PUBLISHED-TTL:PT6H",
   ];
 
   for (const ev of events) {
