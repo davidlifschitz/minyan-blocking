@@ -325,10 +325,15 @@ export function generateZmanimEvents(params: {
   const gloc = new GeoLocation(city || "Custom", lat, lng, 0, tz);
   const events: CalendarEventItem[] = [];
 
-  const today = new Date();
-  const baseDate = new Date(
-    Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
-  );
+  // "Today" in the user's timezone, represented as a UTC-midnight date key.
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: tz,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const part = (t: string) => Number(parts.find((p) => p.type === t)?.value);
+  const baseDate = new Date(Date.UTC(part("year"), part("month") - 1, part("day")));
 
   const startDate = new Date(baseDate.getTime() - pastDays * 86_400_000);
   const endDate = new Date(baseDate.getTime() + days * 86_400_000);
@@ -340,7 +345,12 @@ export function generateZmanimEvents(params: {
     const dayDate = new Date(baseDate.getTime() + i * 86_400_000);
     const dayOfWeek = dayDate.getUTCDay();
     const dateKey = dayDate.toISOString().slice(0, 10);
-    const zmanim = new Zmanim(gloc, dayDate, false);
+    // hebcal reads local Y/M/D fields, so build a local-noon Date for the same calendar day.
+    const zmanim = new Zmanim(
+      gloc,
+      new Date(dayDate.getUTCFullYear(), dayDate.getUTCMonth(), dayDate.getUTCDate(), 12),
+      false
+    );
     const isYomTov = yomTovKeys.has(dateKey);
 
     for (const block of activeBlocks) {
