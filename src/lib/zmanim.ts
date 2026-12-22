@@ -16,6 +16,14 @@ export type ZmanAnchor =
   | "tzeit72"
   | "fixed";
 
+/** A specific shul a rule belongs to; its zmanim and timezone win over the user's. */
+export interface BlockPlace {
+  name: string;
+  lat: number;
+  lng: number;
+  tz: string;
+}
+
 export interface PrayerBlockConfig {
   id: string;
   title: string;
@@ -26,6 +34,7 @@ export interface PrayerBlockConfig {
   enabled: boolean;
   fixedTime?: string; // "HH:MM" (24h local time) when anchor === "fixed"
   skipYomTov?: boolean; // defaults to true for weekday-only rules
+  place?: BlockPlace;
 }
 
 export interface CalendarEventItem {
@@ -273,6 +282,24 @@ export function getZmanTime(
   }
 }
 
+function isValidPlace(place: BlockPlace | undefined): place is BlockPlace {
+  if (
+    !place ||
+    typeof place.name !== "string" ||
+    typeof place.lat !== "number" ||
+    typeof place.lng !== "number" ||
+    !(Math.abs(place.lat) <= 90 && Math.abs(place.lng) <= 180)
+  ) {
+    return false;
+  }
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: place.tz });
+    return Boolean(place.tz);
+  } catch {
+    return false;
+  }
+}
+
 function getYomTovDateKeys(start: Date, end: Date, tz: string): Set<string> {
   const il = tz === "Asia/Jerusalem";
   const calEvents = HebrewCalendar.calendar({
@@ -339,7 +366,22 @@ export function generateZmanimEvents(params: {
   const endDate = new Date(baseDate.getTime() + days * 86_400_000);
   const yomTovKeys = getYomTovDateKeys(startDate, endDate, tz);
 
-  const activeBlocks = blocks.filter((b) => b.enabled);
+  const activeBlocks = blocks.filter((b) => b.enabled && !isValidPlace(b.place));
+
+  // Rules tied to a shul are computed at that shul's location and timezone.
+  for (const { place, ...block } of blocks) {
+    if (!block.enabled || !isValidPlace(place)) continue;
+    events.push(
+      ...generateZmanimEvents({
+        ...params,
+        lat: place.lat,
+        lng: place.lng,
+        tz: place.tz,
+        city: place.name,
+        blocks: [block],
+      })
+    );
+  }
 
   for (let i = -pastDays; i < days; i++) {
     const dayDate = new Date(baseDate.getTime() + i * 86_400_000);

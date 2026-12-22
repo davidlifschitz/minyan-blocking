@@ -25,3 +25,12 @@ npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
+
+## Minyan finder
+
+`GET /api/shuls?lat=..&lng=..` or `?q=<shul, city or address>` searches a bundled snapshot of
+shuls from OpenStreetMap (© OpenStreetMap contributors, ODbL). City and address lookups use Nominatim.
+Refresh the snapshot with `node scripts/build-shuls.mjs`.
+
+Minyan times are entered by the user. GoDaven is linked, not imported: its terms prohibit copying or
+redisplaying its data without permission.

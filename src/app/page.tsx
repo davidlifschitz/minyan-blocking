@@ -12,6 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { ConnectButtons } from "@/components/ConnectButtons";
+import { MinyanFinder } from "@/components/MinyanFinder";
 import { decodeShulConfig, extractShulCode } from "@/lib/encoding";
 import {
   CITY_PRESETS,
@@ -155,6 +156,18 @@ export default function HomePage() {
     ]);
   };
 
+  // A specific minyan replaces the generic starter rule for the same tefillah.
+  const addMinyan = (minyan: PrayerBlockConfig, tefillah: string) => {
+    setBlocks((prev) => [
+      minyan,
+      ...prev.map((b) =>
+        !b.place && b.title.trim().toLowerCase() === tefillah.toLowerCase()
+          ? { ...b, enabled: false }
+          : b
+      ),
+    ]);
+  };
+
   const removeBlock = (id: string) => {
     setBlocks((prev) => prev.filter((b) => b.id !== id));
   };
@@ -216,6 +229,16 @@ export default function HomePage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <section className="lg:col-span-2 space-y-6">
+          <MinyanFinder
+            lat={lat}
+            lng={lng}
+            tz={tz}
+            city={city}
+            blocks={blocks}
+            onAdd={addMinyan}
+            onRemove={removeBlock}
+          />
+
           {/* Location & Minhag */}
           <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-5 space-y-4">
             <div className="flex items-center justify-between">
@@ -372,6 +395,12 @@ export default function HomePage() {
                     <p className="text-xs text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-md px-2.5 py-1.5">
                       {formatRuleSentence(block)}
                     </p>
+                    {block.place && (
+                      <p className="flex items-center gap-1.5 text-xs text-zinc-400">
+                        <MapPin className="w-3.5 h-3.5 shrink-0" />
+                        Times follow {block.place.name} ({block.place.tz})
+                      </p>
+                    )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>
