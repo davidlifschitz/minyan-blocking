@@ -3,6 +3,7 @@ import { decodeShulConfig } from "@/lib/encoding";
 import { buildIcsCalendar } from "@/lib/ics";
 import { fetchShulRssEvents } from "@/lib/rss";
 import {
+  CalendarEventItem,
   DEFAULT_BLOCKS,
   generateZmanimEvents,
   Minhag,
@@ -17,7 +18,10 @@ export async function GET(req: NextRequest) {
   const tz = sp.get("tz") || "America/New_York";
   const city = sp.get("city") || "New York, NY";
   const minhag = (sp.get("minhag") as Minhag) || "gra";
-  const days = Math.min(Math.max(Number(sp.get("days") ?? 60), 7), 180);
+  const daysRaw = Number(sp.get("days") ?? 60);
+  const days = Number.isFinite(daysRaw)
+    ? Math.min(Math.max(daysRaw, 7), 180)
+    : 60;
   const rssUrl = sp.get("rss") || "";
   const shulCode = sp.get("shul") || sp.get("c") || "";
 
@@ -34,32 +38,42 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  const zmanimEvents = generateZmanimEvents({
-    lat: Number.isFinite(lat) ? lat : 40.7128,
-    lng: Number.isFinite(lng) ? lng : -74.006,
-    tz,
-    city,
-    minhag,
-    blocks,
-    pastDays: 7,
-    days,
-    uidPrefix: "zb",
-  });
-
+  let zmanimEvents: CalendarEventItem[];
+  let shulEvents: CalendarEventItem[];
   const shulConfig = shulCode ? decodeShulConfig(shulCode) : null;
-  const shulEvents = shulConfig
-    ? generateZmanimEvents({
-        lat: shulConfig.lat,
-        lng: shulConfig.lng,
-        tz: shulConfig.tz,
-        city: shulConfig.name,
-        minhag: shulConfig.minhag,
-        blocks: shulConfig.blocks,
-        pastDays: 7,
-        days,
-        uidPrefix: "shul",
-      })
-    : [];
+  try {
+    zmanimEvents = generateZmanimEvents({
+      lat: Number.isFinite(lat) ? lat : 40.7128,
+      lng: Number.isFinite(lng) ? lng : -74.006,
+      tz,
+      city,
+      minhag,
+      blocks,
+      pastDays: 7,
+      days,
+      uidPrefix: "zb",
+    });
+
+    shulEvents = shulConfig
+      ? generateZmanimEvents({
+          lat: shulConfig.lat,
+          lng: shulConfig.lng,
+          tz: shulConfig.tz,
+          city: shulConfig.name,
+          minhag: shulConfig.minhag,
+          blocks: shulConfig.blocks,
+          pastDays: 7,
+          days,
+          uidPrefix: "shul",
+        })
+      : [];
+  } catch {
+    // Invalid tz or malformed blocks: reject instead of crashing with a 500.
+    return NextResponse.json(
+      { error: "Invalid calendar parameters (tz, blocks or shul code)." },
+      { status: 400 }
+    );
+  }
 
   const rssEvents = rssUrl ? await fetchShulRssEvents(rssUrl) : [];
 
